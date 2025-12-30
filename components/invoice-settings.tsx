@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch"
 import { Loader2, Save } from "lucide-react"
 
 interface InvoiceSettingsProps {
-  settings: {
+  settings?: {
     invoice_header_text: string | null
     invoice_footer_text: string | null
     invoice_show_logo: boolean
@@ -23,10 +23,10 @@ interface InvoiceSettingsProps {
 export function InvoiceSettings({ settings }: InvoiceSettingsProps) {
   const [isLoading, setIsLoading] = useState(false)
   const [formData, setFormData] = useState({
-    invoice_header_text: settings.invoice_header_text || "",
-    invoice_footer_text: settings.invoice_footer_text || "",
-    invoice_show_logo: settings.invoice_show_logo,
-    invoice_accent_color: settings.invoice_accent_color || "#0f766e"
+    invoice_header_text: settings?.invoice_header_text || "",
+    invoice_footer_text: settings?.invoice_footer_text || "",
+    invoice_show_logo: settings?.invoice_show_logo ?? true,
+    invoice_accent_color: settings?.invoice_accent_color || "#0f766e"
   })
 
   const handleSave = async () => {

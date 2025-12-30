@@ -1,0 +1,43 @@
+21:39:12.832 Running build in Washington, D.C., USA (East) – iad1
+21:39:12.833 Build machine configuration: 2 cores, 8 GB
+21:39:12.962 Cloning github.com/Malware-Perseus/redesigned-invention (Branch: master, Commit: 7dc21be)
+21:39:12.963 Previous build caches not available.
+21:39:13.135 Cloning completed: 173.000ms
+21:39:13.578 Running "vercel build"
+21:39:14.001 Vercel CLI 50.1.3
+21:39:14.317 Installing dependencies...
+21:39:27.216 
+21:39:27.217 added 231 packages in 13s
+21:39:27.217 
+21:39:27.217 35 packages are looking for funding
+21:39:27.218   run `npm fund` for details
+21:39:27.277 Detected Next.js version: 16.0.10
+21:39:27.283 Running "npm run build"
+21:39:27.387 
+21:39:27.388 > my-v0-project@0.1.0 build
+21:39:27.388 > next build
+21:39:27.388 
+21:39:28.152 Attention: Next.js now collects completely anonymous telemetry regarding usage.
+21:39:28.152 This information is used to shape Next.js' roadmap and prioritize features.
+21:39:28.153 You can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:
+21:39:28.153 https://nextjs.org/telemetry
+21:39:28.153 
+21:39:28.164    ▲ Next.js 16.0.10 (Turbopack)
+21:39:28.164 
+21:39:28.196    Creating an optimized production build ...
+21:39:36.875  ✓ Compiled successfully in 8.2s
+21:39:36.877    Running TypeScript ...
+21:39:41.821 Failed to compile.
+21:39:41.822 
+21:39:41.822 ./lib/db.ts:120:30
+21:39:41.823 Type error: 'columns' is of type 'unknown'.
+21:39:41.823 
+21:39:41.823 [0m [90m 118 |[39m   [36mtry[39m {
+21:39:41.823  [90m 119 |[39m     [36mconst[39m columns [33m=[39m db[33m.[39mpragma([32m'table_info(settings)'[39m)[33m;[39m
+21:39:41.824 [31m[1m>[22m[39m[90m 120 |[39m     [36mconst[39m hasInvoiceHeader [33m=[39m columns[33m.[39msome((col[33m:[39m any) [33m=>[39m col[33m.[39mname [33m===[39m [32m'invoice_header_text'[39m)[33m;[39m
+21:39:41.824  [90m     |[39m                              [31m[1m^[22m[39m
+21:39:41.824  [90m 121 |[39m     
+21:39:41.824  [90m 122 |[39m     [36mif[39m ([33m![39mhasInvoiceHeader) {
+21:39:41.824  [90m 123 |[39m       db[33m.[39mexec([32m`[39m[0m
+21:39:41.853 Next.js build worker exited with code: 1 and signal: null
+21:39:41.888 Error: Command "npm run build" exited with 1

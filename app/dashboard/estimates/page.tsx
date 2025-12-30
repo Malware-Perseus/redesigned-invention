@@ -1,5 +1,6 @@
 import { getUser } from "@/lib/auth"
 import { getEstimates } from "@/lib/data"
+import { Estimate } from "@/lib/types"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -60,7 +61,7 @@ export default async function EstimatesPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {estimates.map((estimate) => (
+              {estimates.map((estimate: Estimate) => (
                 <Link
                   key={estimate.id}
                   href={`/dashboard/estimate/${estimate.id}`}

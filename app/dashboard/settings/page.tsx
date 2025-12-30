@@ -14,7 +14,12 @@ export default async function SettingsPage() {
   const services = getServices(user.id)
   
   // Get settings
-  const settings = getSettings(user.id)
+  const settings = getSettings(user.id) || {
+    invoice_header_text: "",
+    invoice_footer_text: "",
+    invoice_show_logo: true,
+    invoice_accent_color: "#0f766e"
+  }
 
   return (
     <div className="space-y-6">

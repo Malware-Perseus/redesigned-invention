@@ -1,5 +1,6 @@
 import { getUser } from "@/lib/auth"
 import { getClients } from "@/lib/data"
+import { Client } from "@/lib/types"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Users, Plus, Phone, MapPin, Calendar } from "lucide-react"
@@ -49,7 +50,7 @@ export default async function ClientsPage() {
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {clients.map((client) => (
+              {clients.map((client: Client) => (
                 <div key={client.id} className="rounded-lg border p-4 transition-colors hover:bg-muted/50">
                   <div className="space-y-2">
                     <div className="flex items-start justify-between">

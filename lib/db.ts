@@ -116,7 +116,7 @@ export function initDb() {
 
   // Migrate settings table for invoice customization
   try {
-    const columns = db.pragma('table_info(settings)');
+    const columns = db.pragma('table_info(settings)') as any[];
     const hasInvoiceHeader = columns.some((col: any) => col.name === 'invoice_header_text');
     
     if (!hasInvoiceHeader) {

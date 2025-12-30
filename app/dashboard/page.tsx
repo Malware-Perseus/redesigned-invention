@@ -1,5 +1,6 @@
 import { getUser } from "@/lib/auth"
 import { getEstimates, getClients } from "@/lib/data"
+import { Estimate } from "@/lib/types"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { FileText, Users, TrendingUp, IndianRupee, Plus, ArrowUpRight, Calendar } from "lucide-react"
@@ -113,7 +114,7 @@ export default async function DashboardPage() {
               </div>
             ) : (
               <div className="space-y-4">
-                {recentEstimates.map((estimate) => (
+                {recentEstimates.map((estimate: Estimate) => (
                   <div
                     key={estimate.id}
                     className="flex items-center justify-between rounded-lg border p-3 transition-colors hover:bg-muted/50"

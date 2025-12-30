@@ -38,11 +38,7 @@ export default async function EstimatePage({ params }: EstimatePageProps) {
 
   return (
     <EstimateView
-      estimate={{
-        ...estimate,
-        rooms: Array.isArray(estimate.rooms) ? estimate.rooms : [],
-        total_cost: Number(estimate.total_cost),
-      }}
+      estimate={estimate}
       company={{
         name: profile?.company_name || "Pro Renovations",
         address: profile?.company_address || "",
