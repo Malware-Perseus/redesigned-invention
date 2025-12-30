@@ -52,67 +52,79 @@ export function NewEstimateForm({ availableServices }: NewEstimateFormProps) {
       services: [],
       subtotal: 0,
     }
-    setRooms([...rooms, newRoom])
+    setRooms((prev) => [...prev, newRoom])
   }
 
   const updateRoom = (roomId: string, updates: Partial<Room>) => {
-    setRooms(
-      rooms.map((room) => {
+    setRooms((prevRooms) =>
+      prevRooms.map((room) => {
         if (room.id === roomId) {
+          // Merge updates into room
           const updatedRoom = { ...room, ...updates }
           
-          // Recalculate subtotal if services changed or dimensions changed
-          const length = updates.length ?? room.length
-          const breadth = updates.breadth ?? room.breadth
-          const height = updates.height ?? room.height
-          const services = updates.services ?? room.services
+          // Ensure dimensions are numbers
+          const length = Number(updatedRoom.length) || 0
+          const breadth = Number(updatedRoom.breadth) || 0
+          const height = Number(updatedRoom.height) || 0
+          
+          // Ensure services array exists
+          const currentServices = updatedRoom.services || []
 
           const areas = calculateRoomAreas(length, breadth, height)
 
           // Helper to calculate cost for a single service instance
           const getServiceCost = (serviceItem: any) => {
-             const serviceDef = availableServices.find(s => s.name === serviceItem.name)
+             if (!availableServices || availableServices.length === 0) return 0;
+
+             const serviceDef = availableServices.find(s => 
+                s.name.trim().toLowerCase() === serviceItem.name.trim().toLowerCase()
+             )
              if (!serviceDef) return 0
              
-             const option = serviceDef.options.find(o => o.name === serviceItem.quality)
-             const multiplier = option?.multiplier || 1.0
+             // Match quality option case-insensitively too
+             const option = serviceDef.options.find(o => 
+                o.name.trim().toLowerCase() === serviceItem.quality.trim().toLowerCase()
+             )
+             const multiplier = option?.multiplier ?? 1.0
              const priceOverride = option?.price_override
 
              let baseCost = 0
-             if (priceOverride !== undefined) {
-                 baseCost = priceOverride * serviceItem.quantity
+             // Check for null explicitly as SQLite returns null for empty fields
+             if (priceOverride !== undefined && priceOverride !== null && priceOverride !== 0) {
+                 return Number(priceOverride) * (Number(serviceItem.quantity) || 1)
              } else {
-                 // Logic for area vs fixed
+                 const basePrice = Number(serviceDef.base_price) || 0
+                 const quantity = Number(serviceItem.quantity) || 1
+
                  if (serviceDef.price_type === 'fixed') {
-                     baseCost = serviceDef.base_price * serviceItem.quantity
+                     baseCost = basePrice * quantity
                  } else {
                      // Area based
-                     let area = areas.floorArea
-                     // Simple heuristic for area mapping based on name/category
-                     // ideally category would drive this
-                     if (serviceDef.name.includes("Ceiling")) area = areas.ceilingArea
-                     else if (serviceDef.name.includes("Wall") || serviceDef.name.includes("Painting")) area = areas.paintArea
-                     else if (serviceDef.name.includes("Tiles") && !serviceDef.name.includes("Floor")) area = areas.tilesArea
-                     // Default to floor area
+                     let area = areas.floorArea || 0
+                     const name = serviceDef.name.toLowerCase()
+                     if (name.includes("ceiling")) area = areas.ceilingArea
+                     else if (name.includes("wall") || name.includes("paint") || name.includes("putty")) area = areas.wallArea
+                     else if (name.includes("tiles") && !name.includes("floor")) area = areas.tilesArea
                      
-                     baseCost = area * serviceDef.base_price * serviceItem.quantity
+                     baseCost = area * basePrice * quantity
                  }
              }
              
-             return baseCost * (priceOverride !== undefined ? 1 : multiplier)
+             return baseCost * multiplier
           }
 
-          if (updates.services || updates.length || updates.breadth || updates.height) {
-            updatedRoom.subtotal = services.reduce(
-              (sum, service) => sum + getServiceCost(service),
-              0,
-            )
-            // Update service costs
-            updatedRoom.services = services.map((service) => ({
-              ...service,
-              cost: getServiceCost(service),
-            }))
-          }
+          // Update each service with its calculated cost
+          updatedRoom.services = currentServices.map((service) => ({
+            ...service,
+            cost: getServiceCost(service),
+          }))
+          
+          // Calculate new subtotal
+          updatedRoom.subtotal = updatedRoom.services.reduce(
+            (sum, service) => sum + (service.cost || 0),
+            0,
+          )
+          
           return updatedRoom
         }
         return room
@@ -121,18 +133,21 @@ export function NewEstimateForm({ availableServices }: NewEstimateFormProps) {
   }
 
   const removeRoom = (roomId: string) => {
-    setRooms(rooms.filter((room) => room.id !== roomId))
+    setRooms((prev) => prev.filter((room) => room.id !== roomId))
   }
 
   const duplicateRoom = (roomId: string) => {
-    const roomToDuplicate = rooms.find((room) => room.id === roomId)
-    if (roomToDuplicate) {
-      const newRoom = {
-        ...roomToDuplicate,
-        id: generateId(),
-      }
-      setRooms([...rooms, newRoom])
-    }
+    setRooms((prev) => {
+        const roomToDuplicate = prev.find((room) => room.id === roomId)
+        if (roomToDuplicate) {
+          const newRoom = {
+            ...roomToDuplicate,
+            id: generateId(),
+          }
+          return [...prev, newRoom]
+        }
+        return prev
+    })
   }
 
   const totalCost = rooms.reduce((sum, room) => sum + room.subtotal, 0)
@@ -171,6 +186,8 @@ export function NewEstimateForm({ availableServices }: NewEstimateFormProps) {
     if (step === "client" && validateClientInfo()) {
       setStep("rooms")
     } else if (step === "rooms" && validateRooms()) {
+      // Force one last update to ensure all costs are sync'd
+      setRooms(prev => [...prev]);
       setStep("review")
     }
   }

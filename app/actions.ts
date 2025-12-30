@@ -3,6 +3,7 @@
 import { getDb } from '@/lib/db';
 import { getUser } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
+import { randomUUID } from 'crypto';
 
 export async function saveEstimate(data: any) {
   const user = await getUser();
@@ -18,14 +19,14 @@ export async function saveEstimate(data: any) {
   if (existingClient) {
     clientId = existingClient.id;
   } else {
-    clientId = crypto.randomUUID();
+    clientId = randomUUID();
     db.prepare(`
       INSERT INTO clients (id, user_id, name, address, phone, property_type)
       VALUES (?, ?, ?, ?, ?, ?)
     `).run(clientId, user.id, data.clientInfo.name, data.clientInfo.address, data.clientInfo.phone, data.clientInfo.propertyType);
   }
 
-  const estimateId = crypto.randomUUID();
+  const estimateId = randomUUID();
   db.prepare(`
     INSERT INTO estimates (id, user_id, client_id, client_name, client_address, client_phone, property_type, rooms, total_cost, status)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -144,7 +145,7 @@ export async function createClientAction(data: any) {
     if (!user) throw new Error('Unauthorized');
 
     const db = getDb();
-    const clientId = crypto.randomUUID();
+    const clientId = randomUUID();
     db.prepare(`
         INSERT INTO clients (id, user_id, name, address, phone, email, property_type)
         VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -168,7 +169,7 @@ export async function saveService(data: any) {
             WHERE id = ? AND user_id = ?
         `).run(data.name, data.price_type, data.base_price, data.unit, data.category, data.id, user.id);
     } else {
-        const id = crypto.randomUUID();
+        const id = randomUUID();
         db.prepare(`
             INSERT INTO user_services (id, user_id, name, price_type, base_price, unit, category)
             VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -183,7 +184,7 @@ export async function saveService(data: any) {
         
         const insertOption = db.prepare('INSERT INTO service_options (id, service_id, name, multiplier) VALUES (?, ?, ?, ?)');
         options.forEach(opt => {
-            insertOption.run(crypto.randomUUID(), id, opt.name, opt.multiplier);
+            insertOption.run(randomUUID(), id, opt.name, opt.multiplier);
         });
     }
 
@@ -216,7 +217,7 @@ export async function saveServiceOption(data: any) {
         db.prepare(`
             INSERT INTO service_options (id, service_id, name, multiplier, price_override)
             VALUES (?, ?, ?, ?, ?)
-        `).run(crypto.randomUUID(), data.service_id, data.name, data.multiplier, data.price_override);
+        `).run(randomUUID(), data.service_id, data.name, data.multiplier, data.price_override);
     }
     revalidatePath('/dashboard/settings');
 }
