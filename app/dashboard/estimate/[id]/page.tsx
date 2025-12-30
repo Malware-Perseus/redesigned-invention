@@ -24,17 +24,17 @@ export default async function EstimatePage({ params }: EstimatePageProps) {
   if (!user) return null
 
   // Get estimate
-  const estimate = getEstimate(id, user.id)
+  const estimate = await getEstimate(id, user.id)
 
   if (!estimate) {
     notFound()
   }
 
   // Get profile for company info
-  const profile = getProfile(user.id)
+  const profile = await getProfile(user.id)
   
   // Get settings for invoice customization
-  const settings = getSettings(user.id)
+  const settings = await getSettings(user.id)
 
   return (
     <EstimateView

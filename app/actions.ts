@@ -14,34 +14,40 @@ export async function saveEstimate(data: any) {
   
   // Check if client exists or create new
   let clientId = null;
-  const existingClient = db.prepare('SELECT id FROM clients WHERE user_id = ? AND name = ?').get(user.id, data.clientInfo.name) as { id: string } | undefined;
+  const existingClientResult = await db.execute({
+    sql: 'SELECT id FROM clients WHERE user_id = ? AND name = ?',
+    args: [user.id, data.clientInfo.name]
+  });
+  const existingClient = existingClientResult.rows[0];
 
   if (existingClient) {
-    clientId = existingClient.id;
+    clientId = existingClient.id as string;
   } else {
     clientId = randomUUID();
-    db.prepare(`
-      INSERT INTO clients (id, user_id, name, address, phone, property_type)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(clientId, user.id, data.clientInfo.name, data.clientInfo.address, data.clientInfo.phone, data.clientInfo.propertyType);
+    await db.execute({
+      sql: `INSERT INTO clients (id, user_id, name, address, phone, property_type)
+            VALUES (?, ?, ?, ?, ?, ?)`,
+      args: [clientId, user.id, data.clientInfo.name, data.clientInfo.address, data.clientInfo.phone, data.clientInfo.propertyType]
+    });
   }
 
   const estimateId = randomUUID();
-  db.prepare(`
-    INSERT INTO estimates (id, user_id, client_id, client_name, client_address, client_phone, property_type, rooms, total_cost, status)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    estimateId,
-    user.id,
-    clientId,
-    data.clientInfo.name,
-    data.clientInfo.address,
-    data.clientInfo.phone,
-    data.clientInfo.propertyType,
-    roomsJson,
-    data.totalCost,
-    'draft'
-  );
+  await db.execute({
+    sql: `INSERT INTO estimates (id, user_id, client_id, client_name, client_address, client_phone, property_type, rooms, total_cost, status)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [
+        estimateId,
+        user.id,
+        clientId,
+        data.clientInfo.name,
+        data.clientInfo.address,
+        data.clientInfo.phone,
+        data.clientInfo.propertyType,
+        roomsJson,
+        data.totalCost,
+        'draft'
+    ]
+  });
 
   revalidatePath('/dashboard/estimates');
   return estimateId;
@@ -52,7 +58,10 @@ export async function deleteEstimate(id: string) {
   if (!user) throw new Error('Unauthorized');
   
   const db = getDb();
-  db.prepare('DELETE FROM estimates WHERE id = ? AND user_id = ?').run(id, user.id);
+  await db.execute({
+    sql: 'DELETE FROM estimates WHERE id = ? AND user_id = ?',
+    args: [id, user.id]
+  });
   
   revalidatePath('/dashboard/estimates');
 }
@@ -62,7 +71,10 @@ export async function updateEstimateStatus(id: string, status: string) {
     if (!user) throw new Error('Unauthorized');
 
     const db = getDb();
-    db.prepare('UPDATE estimates SET status = ?, updated_at = unixepoch() WHERE id = ? AND user_id = ?').run(status, id, user.id);
+    await db.execute({
+      sql: 'UPDATE estimates SET status = ?, updated_at = unixepoch() WHERE id = ? AND user_id = ?',
+      args: [status, id, user.id]
+    });
 
     revalidatePath(`/dashboard/estimate/${id}`);
 }
@@ -74,27 +86,26 @@ export async function updateProfile(data: any) {
   const db = getDb();
   
   const fields: string[] = [];
-  const values: any[] = [];
+  const args: any[] = [];
   
   const allowedFields = ['full_name', 'company_name', 'company_address', 'company_phone', 'company_email', 'company_gst'];
   
   for (const field of allowedFields) {
     if (data[field] !== undefined) {
       fields.push(`${field} = ?`);
-      values.push(data[field]);
+      args.push(data[field]);
     }
   }
   
   if (fields.length === 0) return;
   
   fields.push('updated_at = unixepoch()');
-  values.push(user.id);
+  args.push(user.id); // for the WHERE id = ?
   
-  db.prepare(`
-    UPDATE profiles 
-    SET ${fields.join(', ')}
-    WHERE id = ?
-  `).run(...values);
+  await db.execute({
+    sql: `UPDATE profiles SET ${fields.join(', ')} WHERE id = ?`,
+    args: args
+  });
   
   revalidatePath('/dashboard/settings');
 }
@@ -106,7 +117,7 @@ export async function updateSettings(data: any) {
   const db = getDb();
   
   const fields: string[] = [];
-  const values: any[] = [];
+  const args: any[] = [];
   
   const allowedFields = [
     'app_title', 'primary_color', 'secondary_color',
@@ -116,25 +127,30 @@ export async function updateSettings(data: any) {
   for (const field of allowedFields) {
     if (data[field] !== undefined) {
       fields.push(`${field} = ?`);
-      values.push(data[field]);
+      // Convert boolean to number for SQLite if needed, but Turso might handle it.
+      // Better be safe.
+      let val = data[field];
+      if (typeof val === 'boolean') val = val ? 1 : 0;
+      args.push(val);
     }
   }
   
   if (fields.length === 0) return;
   
-  const exists = db.prepare('SELECT 1 FROM settings WHERE user_id = ?').get(user.id);
+  const existsResult = await db.execute({
+    sql: 'SELECT 1 FROM settings WHERE user_id = ?',
+    args: [user.id]
+  });
   
-  if (exists) {
+  if (existsResult.rows.length > 0) {
     fields.push('updated_at = unixepoch()');
-    values.push(user.id);
-    db.prepare(`
-      UPDATE settings
-      SET ${fields.join(', ')}
-      WHERE user_id = ?
-    `).run(...values);
+    args.push(user.id);
+    await db.execute({
+      sql: `UPDATE settings SET ${fields.join(', ')} WHERE user_id = ?`,
+      args: args
+    });
   } else {
-    // Basic insert if somehow missing (though seed handles this)
-    // Simplified for now, assuming settings exist
+    // Should not happen with current seed logic
   }
   
   revalidatePath('/dashboard/settings');
@@ -146,10 +162,11 @@ export async function createClientAction(data: any) {
 
     const db = getDb();
     const clientId = randomUUID();
-    db.prepare(`
-        INSERT INTO clients (id, user_id, name, address, phone, email, property_type)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(clientId, user.id, data.name, data.address, data.phone, data.email, data.propertyType);
+    await db.execute({
+      sql: `INSERT INTO clients (id, user_id, name, address, phone, email, property_type)
+            VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      args: [clientId, user.id, data.name, data.address, data.phone, data.email, data.propertyType]
+    });
 
     revalidatePath('/dashboard/clients');
     return clientId;
@@ -163,17 +180,19 @@ export async function saveService(data: any) {
     const db = getDb();
 
     if (data.id) {
-        db.prepare(`
-            UPDATE user_services 
-            SET name = ?, price_type = ?, base_price = ?, unit = ?, category = ?, updated_at = unixepoch()
-            WHERE id = ? AND user_id = ?
-        `).run(data.name, data.price_type, data.base_price, data.unit, data.category, data.id, user.id);
+        await db.execute({
+          sql: `UPDATE user_services 
+                SET name = ?, price_type = ?, base_price = ?, unit = ?, category = ?, updated_at = unixepoch()
+                WHERE id = ? AND user_id = ?`,
+          args: [data.name, data.price_type, data.base_price, data.unit, data.category, data.id, user.id]
+        });
     } else {
         const id = randomUUID();
-        db.prepare(`
-            INSERT INTO user_services (id, user_id, name, price_type, base_price, unit, category)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        `).run(id, user.id, data.name, data.price_type, data.base_price, data.unit, data.category || 'General');
+        await db.execute({
+          sql: `INSERT INTO user_services (id, user_id, name, price_type, base_price, unit, category)
+                VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          args: [id, user.id, data.name, data.price_type, data.base_price, data.unit, data.category || 'General']
+        });
         
         // Add default options for new service
         const options = [
@@ -182,10 +201,12 @@ export async function saveService(data: any) {
             { name: "Premium", multiplier: 1.5 }
         ];
         
-        const insertOption = db.prepare('INSERT INTO service_options (id, service_id, name, multiplier) VALUES (?, ?, ?, ?)');
-        options.forEach(opt => {
-            insertOption.run(randomUUID(), id, opt.name, opt.multiplier);
-        });
+        const batch = options.map(opt => ({
+            sql: 'INSERT INTO service_options (id, service_id, name, multiplier) VALUES (?, ?, ?, ?)',
+            args: [randomUUID(), id, opt.name, opt.multiplier]
+        }));
+        
+        await db.batch(batch, "write");
     }
 
     revalidatePath('/dashboard/settings');
@@ -195,7 +216,10 @@ export async function deleteService(id: string) {
     const user = await getUser();
     if (!user) throw new Error('Unauthorized');
     const db = getDb();
-    db.prepare('DELETE FROM user_services WHERE id = ? AND user_id = ?').run(id, user.id);
+    await db.execute({
+      sql: 'DELETE FROM user_services WHERE id = ? AND user_id = ?',
+      args: [id, user.id]
+    });
     revalidatePath('/dashboard/settings');
 }
 
@@ -205,19 +229,24 @@ export async function saveServiceOption(data: any) {
     const db = getDb();
     
     // Verify service belongs to user
-    const service = db.prepare('SELECT id FROM user_services WHERE id = ? AND user_id = ?').get(data.service_id, user.id);
-    if (!service) throw new Error('Service not found or unauthorized');
+    const serviceResult = await db.execute({
+      sql: 'SELECT id FROM user_services WHERE id = ? AND user_id = ?',
+      args: [data.service_id, user.id]
+    });
+    if (serviceResult.rows.length === 0) throw new Error('Service not found or unauthorized');
 
     if (data.id) {
-        db.prepare(`
-            UPDATE service_options SET name = ?, multiplier = ?, price_override = ?
-            WHERE id = ?
-        `).run(data.name, data.multiplier, data.price_override, data.id);
+        await db.execute({
+          sql: `UPDATE service_options SET name = ?, multiplier = ?, price_override = ?
+                WHERE id = ?`,
+          args: [data.name, data.multiplier, data.price_override, data.id]
+        });
     } else {
-        db.prepare(`
-            INSERT INTO service_options (id, service_id, name, multiplier, price_override)
-            VALUES (?, ?, ?, ?, ?)
-        `).run(randomUUID(), data.service_id, data.name, data.multiplier, data.price_override);
+        await db.execute({
+          sql: `INSERT INTO service_options (id, service_id, name, multiplier, price_override)
+                VALUES (?, ?, ?, ?, ?)`,
+          args: [randomUUID(), data.service_id, data.name, data.multiplier, data.price_override]
+        });
     }
     revalidatePath('/dashboard/settings');
 }
@@ -228,14 +257,18 @@ export async function deleteServiceOption(id: string) {
     const db = getDb();
     
     // Check ownership via join
-    const option = db.prepare(`
-        SELECT so.id FROM service_options so
-        JOIN user_services us ON us.id = so.service_id
-        WHERE so.id = ? AND us.user_id = ?
-    `).get(id, user.id);
+    const optionResult = await db.execute({
+      sql: `SELECT so.id FROM service_options so
+            JOIN user_services us ON us.id = so.service_id
+            WHERE so.id = ? AND us.user_id = ?`,
+      args: [id, user.id]
+    });
 
-    if (option) {
-        db.prepare('DELETE FROM service_options WHERE id = ?').run(id);
+    if (optionResult.rows.length > 0) {
+        await db.execute({
+          sql: 'DELETE FROM service_options WHERE id = ?',
+          args: [id]
+        });
     }
     revalidatePath('/dashboard/settings');
 }

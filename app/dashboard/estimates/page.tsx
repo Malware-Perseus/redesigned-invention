@@ -20,7 +20,7 @@ export default async function EstimatesPage() {
 
   if (!user) return null
 
-  const estimates = getEstimates(user.id)
+  const estimates = await getEstimates(user.id)
 
   return (
     <div className="space-y-6">

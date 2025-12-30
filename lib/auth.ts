@@ -4,6 +4,12 @@ import { cookies } from 'next/headers';
 
 const SESSION_COOKIE_NAME = 'session_id';
 
+// Helper to ensure objects are "plain" for Next.js serialization
+function plainify(obj: any) {
+  if (!obj) return obj;
+  return JSON.parse(JSON.stringify(obj));
+}
+
 export async function hashPassword(password: string): Promise<string> {
   return await bcrypt.hash(password, 10);
 }
@@ -18,7 +24,10 @@ export async function createSession(userId: string) {
   // Expires in 7 days
   const expiresAt = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
   
-  db.prepare('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').run(sessionId, userId, expiresAt);
+  await db.execute({
+    sql: 'INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)',
+    args: [sessionId, userId, expiresAt]
+  });
   
   (await cookies()).set(SESSION_COOKIE_NAME, sessionId, {
     httpOnly: true,
@@ -36,13 +45,17 @@ export async function getSession() {
   if (!sessionId) return null;
   
   const db = getDb();
-  const session = db.prepare('SELECT * FROM sessions WHERE id = ? AND expires_at > ?').get(sessionId, Math.floor(Date.now() / 1000)) as { id: string, user_id: string } | undefined;
+  const result = await db.execute({
+    sql: 'SELECT * FROM sessions WHERE id = ? AND expires_at > ?',
+    args: [sessionId, Math.floor(Date.now() / 1000)]
+  });
   
+  const session = result.rows[0];
   if (!session) {
     return null;
   }
   
-  return session;
+  return plainify(session) as { id: string, user_id: string };
 }
 
 export async function getUser() {
@@ -50,16 +63,23 @@ export async function getUser() {
   if (!session) return null;
   
   const db = getDb();
-  const user = db.prepare('SELECT id, email, created_at FROM users WHERE id = ?').get(session.user_id) as { id: string, email: string, created_at: number } | undefined;
+  const result = await db.execute({
+    sql: 'SELECT id, email, created_at FROM users WHERE id = ?',
+    args: [session.user_id]
+  });
   
-  return user;
+  const user = result.rows[0];
+  return plainify(user) as { id: string, email: string, created_at: number } | undefined;
 }
 
 export async function signOut() {
   const sessionId = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   if (sessionId) {
     const db = getDb();
-    db.prepare('DELETE FROM sessions WHERE id = ?').run(sessionId);
+    await db.execute({
+      sql: 'DELETE FROM sessions WHERE id = ?',
+      args: [sessionId]
+    });
   }
   (await cookies()).delete(SESSION_COOKIE_NAME);
 }

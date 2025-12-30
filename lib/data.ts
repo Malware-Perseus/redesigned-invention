@@ -3,128 +3,164 @@ import { Estimate, Room, Client, UserService, ServiceOption, Profile, Settings }
 import { DEFAULT_PRICING, QUALITY_MULTIPLIERS } from '@/lib/pricing-data';
 import { randomUUID } from 'crypto';
 
-export function getEstimates(userId: string): Estimate[] {
-  const db = getDb();
-  const estimates = db.prepare('SELECT * FROM estimates WHERE user_id = ? ORDER BY created_at DESC').all(userId) as any[];
-  
-  return estimates.map(e => ({
-    ...e,
-    rooms: JSON.parse(e.rooms),
-    created_at: new Date(e.created_at * 1000).toISOString(),
-    updated_at: new Date(e.updated_at * 1000).toISOString()
-  }));
+// Helper to ensure objects are "plain" for Next.js serialization
+function plainify(obj: any) {
+  return JSON.parse(JSON.stringify(obj));
 }
 
-export function getEstimate(id: string, userId: string): Estimate | null {
+export async function getEstimates(userId: string): Promise<Estimate[]> {
   const db = getDb();
-  const estimate = db.prepare('SELECT * FROM estimates WHERE id = ? AND user_id = ?').get(id, userId) as any;
+  const result = await db.execute({
+    sql: 'SELECT * FROM estimates WHERE user_id = ? ORDER BY created_at DESC',
+    args: [userId]
+  });
   
+  return result.rows.map(e => ({
+    ...plainify(e),
+    rooms: JSON.parse(e.rooms as string),
+    created_at: new Date((e.created_at as number) * 1000).toISOString(),
+    updated_at: new Date((e.updated_at as number) * 1000).toISOString()
+  })) as unknown as Estimate[];
+}
+
+export async function getEstimate(id: string, userId: string): Promise<Estimate | null> {
+  const db = getDb();
+  const result = await db.execute({
+    sql: 'SELECT * FROM estimates WHERE id = ? AND user_id = ?',
+    args: [id, userId]
+  });
+  
+  const estimate = result.rows[0];
   if (!estimate) return null;
   
   return {
-    ...estimate,
-    rooms: JSON.parse(estimate.rooms),
-    created_at: new Date(estimate.created_at * 1000).toISOString(),
-    updated_at: new Date(estimate.updated_at * 1000).toISOString()
-  };
+    ...plainify(estimate),
+    rooms: JSON.parse(estimate.rooms as string),
+    created_at: new Date((estimate.created_at as number) * 1000).toISOString(),
+    updated_at: new Date((estimate.updated_at as number) * 1000).toISOString()
+  } as unknown as Estimate;
 }
 
-export function getClients(userId: string): Client[] {
+export async function getClients(userId: string): Promise<Client[]> {
   const db = getDb();
-  const clients = db.prepare('SELECT * FROM clients WHERE user_id = ? ORDER BY created_at DESC').all(userId) as any[];
+  const result = await db.execute({
+    sql: 'SELECT * FROM clients WHERE user_id = ? ORDER BY created_at DESC',
+    args: [userId]
+  });
   
-  return clients.map(c => ({
-    ...c,
-    created_at: new Date(c.created_at * 1000).toISOString(),
-    updated_at: new Date(c.updated_at * 1000).toISOString()
-  }));
+  return result.rows.map(c => ({
+    ...plainify(c),
+    created_at: new Date((c.created_at as number) * 1000).toISOString(),
+    updated_at: new Date((c.updated_at as number) * 1000).toISOString()
+  })) as unknown as Client[];
 }
 
-export function getProfile(userId: string): Profile | undefined {
+export async function getProfile(userId: string): Promise<Profile | undefined> {
   const db = getDb();
-  const profile = db.prepare('SELECT * FROM profiles WHERE id = ?').get(userId) as any;
+  const result = await db.execute({
+    sql: 'SELECT * FROM profiles WHERE id = ?',
+    args: [userId]
+  });
   
+  const profile = result.rows[0];
   if (!profile) return undefined;
   
   return {
-    ...profile,
-    created_at: new Date(profile.created_at * 1000).toISOString(),
-    updated_at: new Date(profile.updated_at * 1000).toISOString()
-  };
+    ...plainify(profile),
+    created_at: new Date((profile.created_at as number) * 1000).toISOString(),
+    updated_at: new Date((profile.updated_at as number) * 1000).toISOString()
+  } as unknown as Profile;
 }
 
-export function getSettings(userId: string): Settings | undefined {
+export async function getSettings(userId: string): Promise<Settings | undefined> {
   const db = getDb();
-  const settings = db.prepare('SELECT * FROM settings WHERE user_id = ?').get(userId) as any;
+  const result = await db.execute({
+    sql: 'SELECT * FROM settings WHERE user_id = ?',
+    args: [userId]
+  });
   
+  const settings = result.rows[0];
   if (!settings) return undefined;
   
   return {
-    ...settings,
+    ...plainify(settings),
     invoice_show_logo: !!settings.invoice_show_logo,
-    created_at: new Date(settings.created_at * 1000).toISOString(),
-    updated_at: new Date(settings.updated_at * 1000).toISOString()
-  };
+    created_at: new Date((settings.created_at as number) * 1000).toISOString(),
+    updated_at: new Date((settings.updated_at as number) * 1000).toISOString()
+  } as unknown as Settings;
 }
 
-export function getServices(userId: string): UserService[] {
+export async function getServices(userId: string): Promise<UserService[]> {
   const db = getDb();
   
-  const existingServices = db.prepare('SELECT * FROM user_services WHERE user_id = ?').all(userId) as any[];
+  const result = await db.execute({
+    sql: 'SELECT * FROM user_services WHERE user_id = ?',
+    args: [userId]
+  });
+  
+  const existingServices = result.rows;
   
   if (existingServices.length === 0) {
-    const insertService = db.prepare(`
-      INSERT INTO user_services (id, user_id, name, price_type, base_price, unit, category)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `);
-    
-    const insertOption = db.prepare(`
-      INSERT INTO service_options (id, service_id, name, multiplier)
-      VALUES (?, ?, ?, ?)
-    `);
-
-    // Check for old custom pricing overrides
-    const oldPricing = db.prepare('SELECT * FROM pricing WHERE user_id = ?').all(userId) as any[];
-    const pricingMap = new Map(oldPricing.map(p => [p.service_name, p.price]));
+    // Seed logic...
+    const oldPricingResult = await db.execute({
+      sql: 'SELECT * FROM pricing WHERE user_id = ?',
+      args: [userId]
+    });
+    const pricingMap = new Map(oldPricingResult.rows.map(p => [p.service_name as string, p.price as number]));
 
     const services: UserService[] = [];
+    const batch: any[] = [];
 
-    const transaction = db.transaction(() => {
-      for (const [name, data] of Object.entries(DEFAULT_PRICING)) {
-        const serviceId = randomUUID();
-        // Use override price if exists, else default
-        const price = pricingMap.get(name) || data.price;
-        
-        insertService.run(serviceId, userId, name, data.type, price, data.unit, 'General');
-        
-        const options: ServiceOption[] = [];
-        for (const [key, val] of Object.entries(QUALITY_MULTIPLIERS)) {
-            const optionId = randomUUID();
-            insertOption.run(optionId, serviceId, val.label, val.multiplier);
-            options.push({ id: optionId, service_id: serviceId, name: val.label, multiplier: val.multiplier });
-        }
-
-        services.push({
-            id: serviceId,
-            user_id: userId,
-            name: name,
-            price_type: data.type,
-            base_price: price,
-            unit: data.unit,
-            category: 'General',
-            options
-        });
+    for (const [name, data] of Object.entries(DEFAULT_PRICING)) {
+      const serviceId = randomUUID();
+      const price = pricingMap.get(name) || data.price;
+      
+      batch.push({
+        sql: `INSERT INTO user_services (id, user_id, name, price_type, base_price, unit, category)
+              VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        args: [serviceId, userId, name, data.type, price, data.unit, 'General']
+      });
+      
+      const options: ServiceOption[] = [];
+      for (const [key, val] of Object.entries(QUALITY_MULTIPLIERS)) {
+          const optionId = randomUUID();
+          batch.push({
+            sql: `INSERT INTO service_options (id, service_id, name, multiplier)
+                  VALUES (?, ?, ?, ?)`,
+            args: [optionId, serviceId, val.label, val.multiplier]
+          });
+          options.push({ id: optionId, service_id: serviceId, name: val.label, multiplier: val.multiplier });
       }
-    });
 
-    transaction();
-    return services;
+      services.push({
+          id: serviceId,
+          user_id: userId,
+          name: name,
+          price_type: data.type,
+          base_price: price,
+          unit: data.unit,
+          category: 'General',
+          options
+      });
+    }
+
+    if (batch.length > 0) {
+        await db.batch(batch, "write");
+    }
+    
+    return plainify(services);
   }
   
-  const services = existingServices.map(s => ({
-      ...s,
-      options: db.prepare('SELECT * FROM service_options WHERE service_id = ?').all(s.id) as ServiceOption[]
+  const services = await Promise.all(existingServices.map(async (s) => {
+      const optionsResult = await db.execute({
+        sql: 'SELECT * FROM service_options WHERE service_id = ?',
+        args: [s.id]
+      });
+      return {
+          ...plainify(s),
+          options: optionsResult.rows.map(opt => plainify(opt)) as unknown as ServiceOption[]
+      };
   }));
 
-  return services;
+  return services as unknown as UserService[];
 }

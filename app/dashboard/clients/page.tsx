@@ -11,7 +11,7 @@ export default async function ClientsPage() {
 
   if (!user) return null
 
-  const clients = getClients(user.id)
+  const clients = await getClients(user.id)
 
   return (
     <div className="space-y-6">

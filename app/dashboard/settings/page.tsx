@@ -8,13 +8,13 @@ export default async function SettingsPage() {
   if (!user) return null
 
   // Get profile
-  const profile = getProfile(user.id)
+  const profile = await getProfile(user.id)
 
   // Get services
-  const services = getServices(user.id)
+  const services = await getServices(user.id)
   
   // Get settings
-  const settings = getSettings(user.id) || {
+  const settings = (await getSettings(user.id)) || {
     invoice_header_text: "",
     invoice_footer_text: "",
     invoice_show_logo: true,

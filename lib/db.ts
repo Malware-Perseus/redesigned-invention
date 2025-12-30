@@ -1,33 +1,33 @@
-import Database from 'better-sqlite3';
-import path from 'path';
-import fs from 'fs';
+import { createClient } from '@libsql/client';
 
-const dbPath = path.join(process.cwd(), 'database.sqlite');
-const db = new Database(dbPath);
-db.pragma('journal_mode = WAL');
+const url = process.env.TURSO_DATABASE_URL || "file:database.sqlite";
+const authToken = process.env.TURSO_AUTH_TOKEN;
+
+const db = createClient({
+  url: url,
+  authToken: authToken,
+});
 
 export function getDb() {
   return db;
 }
 
-export function initDb() {
-  const db = getDb();
+export async function initDb() {
+  const client = getDb();
   
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS users (
+  await client.batch([
+    `CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       email TEXT UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
       created_at INTEGER DEFAULT (unixepoch())
-    );
-
-    CREATE TABLE IF NOT EXISTS sessions (
+    )`,
+    `CREATE TABLE IF NOT EXISTS sessions (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       expires_at INTEGER NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS profiles (
+    )`,
+    `CREATE TABLE IF NOT EXISTS profiles (
       id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       email TEXT,
       full_name TEXT,
@@ -39,19 +39,21 @@ export function initDb() {
       company_logo TEXT,
       created_at INTEGER DEFAULT (unixepoch()),
       updated_at INTEGER DEFAULT (unixepoch())
-    );
-
-    CREATE TABLE IF NOT EXISTS settings (
+    )`,
+    `CREATE TABLE IF NOT EXISTS settings (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       app_title TEXT DEFAULT 'Interior Estimation System',
       primary_color TEXT DEFAULT '#0f766e',
       secondary_color TEXT DEFAULT '#134e4a',
+      invoice_header_text TEXT,
+      invoice_footer_text TEXT,
+      invoice_show_logo INTEGER DEFAULT 1,
+      invoice_accent_color TEXT,
       created_at INTEGER DEFAULT (unixepoch()),
       updated_at INTEGER DEFAULT (unixepoch())
-    );
-
-    CREATE TABLE IF NOT EXISTS pricing (
+    )`,
+    `CREATE TABLE IF NOT EXISTS pricing (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       service_name TEXT NOT NULL,
@@ -61,9 +63,8 @@ export function initDb() {
       created_at INTEGER DEFAULT (unixepoch()),
       updated_at INTEGER DEFAULT (unixepoch()),
       UNIQUE(user_id, service_name)
-    );
-
-    CREATE TABLE IF NOT EXISTS clients (
+    )`,
+    `CREATE TABLE IF NOT EXISTS clients (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       name TEXT NOT NULL,
@@ -73,9 +74,8 @@ export function initDb() {
       property_type TEXT DEFAULT 'Residential',
       created_at INTEGER DEFAULT (unixepoch()),
       updated_at INTEGER DEFAULT (unixepoch())
-    );
-
-    CREATE TABLE IF NOT EXISTS estimates (
+    )`,
+    `CREATE TABLE IF NOT EXISTS estimates (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       client_id TEXT REFERENCES clients(id) ON DELETE SET NULL,
@@ -89,10 +89,8 @@ export function initDb() {
       notes TEXT,
       created_at INTEGER DEFAULT (unixepoch()),
       updated_at INTEGER DEFAULT (unixepoch())
-    );
-
-    -- New tables for dynamic services
-    CREATE TABLE IF NOT EXISTS user_services (
+    )`,
+    `CREATE TABLE IF NOT EXISTS user_services (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       name TEXT NOT NULL,
@@ -102,39 +100,14 @@ export function initDb() {
       category TEXT,
       created_at INTEGER DEFAULT (unixepoch()),
       updated_at INTEGER DEFAULT (unixepoch())
-    );
-
-    CREATE TABLE IF NOT EXISTS service_options (
+    )`,
+    `CREATE TABLE IF NOT EXISTS service_options (
       id TEXT PRIMARY KEY,
       service_id TEXT NOT NULL REFERENCES user_services(id) ON DELETE CASCADE,
       name TEXT NOT NULL,
       multiplier REAL NOT NULL DEFAULT 1.0,
       price_override REAL,
       created_at INTEGER DEFAULT (unixepoch())
-    );
-  `);
-
-  // Migrate settings table for invoice customization
-  try {
-    const columns = db.pragma('table_info(settings)') as any[];
-    const hasInvoiceHeader = columns.some((col: any) => col.name === 'invoice_header_text');
-    
-    if (!hasInvoiceHeader) {
-      db.exec(`
-        ALTER TABLE settings ADD COLUMN invoice_header_text TEXT;
-        ALTER TABLE settings ADD COLUMN invoice_footer_text TEXT;
-        ALTER TABLE settings ADD COLUMN invoice_show_logo INTEGER DEFAULT 1;
-        ALTER TABLE settings ADD COLUMN invoice_accent_color TEXT;
-      `);
-    }
-  } catch (e) {
-    console.error('Error migrating settings table:', e);
-  }
-}
-
-// Initialize DB on module load if it doesn't exist (or just run ensure tables)
-try {
-  initDb();
-} catch (error) {
-  console.error('Failed to initialize database:', error);
+    )`
+  ], "write");
 }

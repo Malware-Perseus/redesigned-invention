@@ -11,7 +11,7 @@ export default async function NewEstimatePage() {
   }
 
   // Fetch available services with their options
-  const services = getServices(user.id)
+  const services = await getServices(user.id)
 
   return <NewEstimateForm availableServices={services} />
 }

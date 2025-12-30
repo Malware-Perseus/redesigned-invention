@@ -13,10 +13,10 @@ export default async function DashboardPage() {
   if (!user) return null
 
   // Get estimates
-  const estimates = getEstimates(user.id)
+  const estimates = await getEstimates(user.id)
 
   // Get clients
-  const clients = getClients(user.id)
+  const clients = await getClients(user.id)
 
   // Calculate stats
   const totalEstimates = estimates?.length || 0
